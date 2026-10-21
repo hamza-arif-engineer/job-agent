@@ -1,0 +1,270 @@
+{
+  "name": "Job Scraping Agent - Dynamic",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Job Scraper - Search Parameters",
+        "formDescription": "Choose what jobs to search for, then submit to start the scrape.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Job Titles",
+              "fieldType": "text",
+              "placeholder": "Full Stack Developer, Backend Developer, Data Analyst",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Cities",
+              "fieldType": "text",
+              "placeholder": "Casablanca, Rabat",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Country",
+              "fieldType": "text",
+              "placeholder": "Morocco"
+            },
+            {
+              "fieldLabel": "Days",
+              "fieldType": "number",
+              "placeholder": "14"
+            },
+            {
+              "fieldLabel": "Pages",
+              "fieldType": "number",
+              "placeholder": "2"
+            },
+            {
+              "fieldLabel": "Include Internships",
+              "fieldType": "checkbox"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-form",
+      "name": "Job Search Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [240, 300],
+      "webhookId": "job-search-form"
+    },
+    {
+      "parameters": {
+        "jsCode": "const titlesRaw = $json['Job Titles'] || '';\nconst titles = titlesRaw.split(',').map(t => t.trim()).filter(Boolean);\n\nconst internshipTitles = ['Internship', 'Stage PFE', 'Stagiaire', 'Graduate Program'];\nconst include = $json['Include Internships'] === true || $json['Include Internships'] === 'true';\nconst allTitles = include ? [...titles, ...internshipTitles] : titles;\n\nconst citiesRaw = $json['Cities'] || '';\nconst cities = citiesRaw.split(',').map(c => c.trim()).filter(Boolean);\n\nconst country = $json['Country'] || 'Morocco';\nconst days = $json['Days'] || 14;\nconst pages = $json['Pages'] || 2;\n\nconst titlesArg = allTitles.map(t => `\"${t}\"`).join(' ');\nconst citiesArg = cities.map(c => `\"${c}\"`).join(' ');\n\nconst pythonPath = 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python311\\\\python.exe';\nconst scriptPath = 'C:\\\\Users\\\\pc\\\\Documents\\\\hightech\\\\agentjob\\\\job_agent.py';\n\nconst command = `\"${pythonPath}\" \"${scriptPath}\" --titles ${titlesArg} --cities ${citiesArg} --country \"${country}\" --days ${days} --pages ${pages}`;\n\nreturn [{ json: { command, titles: allTitles, cities, country, days, pages, includeInternships: include } }];"
+      },
+      "id": "node-buildcmd",
+      "name": "Build Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.command }}"
+      },
+      "id": "node-exec",
+      "name": "Run Scraper",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-exitcode",
+              "leftValue": "={{ $json.exitCode }}",
+              "rightValue": 0,
+              "operator": {"type": "number", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-exitcode",
+      "name": "Exit Code OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "C:/Users/pc/Documents/hightech/agentjob/job_results.csv",
+        "options": {}
+      },
+      "id": "node-readcsv",
+      "name": "Read job_results.csv",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [1140, 180]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {}
+      },
+      "id": "node-extract",
+      "name": "Extract From File (CSV)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [1360, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst statePath = 'C:/Users/pc/Documents/hightech/agentjob/seen_urls.json';\n\nconst items = $input.all();\n\nif (items.length === 0) {\n  return [{ json: { status: 'empty', message: '⚠️ 0 jobs found — check sources or search parameters.' } }];\n}\n\nlet seen = [];\ntry {\n  seen = JSON.parse(fs.readFileSync(statePath, 'utf8'));\n} catch (e) {\n  seen = [];\n}\nconst seenSet = new Set(seen);\n\nconst newItems = items.filter(i => i.json.url && i.json.url !== 'N/A' && !seenSet.has(i.json.url));\n\nconst allUrls = Array.from(new Set([...seen, ...items.map(i => i.json.url).filter(u => u && u !== 'N/A')]));\nfs.writeFileSync(statePath, JSON.stringify(allUrls));\n\nconst total = items.length;\n\nif (newItems.length === 0) {\n  const withEmail = items.filter(i => i.json.emails && i.json.emails !== 'Not found').length;\n  return [{\n    json: {\n      status: 'no_new',\n      message: `✅ Scrape complete — no NEW jobs since last run.\\n\\n📊 Total jobs this run: ${total} (all already seen)\\n📧 With emails: ${withEmail}`\n    }\n  }];\n}\n\nconst sources = {};\nfor (const item of newItems) {\n  const src = item.json.source || 'Unknown';\n  sources[src] = (sources[src] || 0) + 1;\n}\nconst sourceLines = Object.entries(sources).map(([k, v]) => `  • ${k}: ${v}`).join('\\n');\n\nconst top = newItems.slice(0, 10).map((item, idx) => {\n  const j = item.json;\n  return `${idx + 1}. ${j.title} @ ${j.company}\\n   📍 ${j.location}\\n   🔗 ${j.url}`;\n}).join('\\n\\n');\n\nconst newWithEmail = newItems.filter(i => i.json.emails && i.json.emails !== 'Not found').length;\n\nconst message = `✅ Job Scrape Done!\\n\\n🆕 NEW jobs this run: ${newItems.length} (out of ${total} total scraped)\\n📧 New jobs with emails: ${newWithEmail}\\n\\n🔍 New jobs by source:\\n${sourceLines}\\n\\n🆕 Top ${Math.min(10, newItems.length)} new jobs:\\n\\n${top}`;\n\nreturn [{ json: { status: 'ok', message, newCount: newItems.length, totalCount: total } }];"
+      },
+      "id": "node-dedup",
+      "name": "Build Summary & Dedup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1580, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const exitCode = $json.exitCode !== undefined ? $json.exitCode : 'unknown';\nconst stderr = $json.stderr || $json.error || 'No error details available.';\nconst message = `❌ Scrape FAILED!\\n\\nExit code: ${exitCode}\\n\\nError details:\\n${String(stderr).slice(0, 500)}`;\nreturn [{ json: { status: 'failed', message } }];"
+      },
+      "id": "node-failmsg",
+      "name": "Build Failure Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 420]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "8661730837",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "node-telegram-text",
+      "name": "Send Telegram Text",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [1800, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-status-ok",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ok",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-sendfile",
+      "name": "Should Send File?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2020, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "C:/Users/pc/Documents/hightech/agentjob/job_results.xlsx",
+        "options": {}
+      },
+      "id": "node-readxlsx",
+      "name": "Read job_results.xlsx",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [2240, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendDocument",
+        "chatId": "8661730837",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "📁 Full job results (Excel)"
+        }
+      },
+      "id": "node-telegram-doc",
+      "name": "Send Telegram Document",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [2460, 200],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Job Search Form": {
+      "main": [[{"node": "Build Command", "type": "main", "index": 0}]]
+    },
+    "Build Command": {
+      "main": [[{"node": "Run Scraper", "type": "main", "index": 0}]]
+    },
+    "Run Scraper": {
+      "main": [[{"node": "Exit Code OK?", "type": "main", "index": 0}]]
+    },
+    "Exit Code OK?": {
+      "main": [
+        [{"node": "Read job_results.csv", "type": "main", "index": 0}],
+        [{"node": "Build Failure Message", "type": "main", "index": 0}]
+      ]
+    },
+    "Read job_results.csv": {
+      "main": [[{"node": "Extract From File (CSV)", "type": "main", "index": 0}]]
+    },
+    "Extract From File (CSV)": {
+      "main": [[{"node": "Build Summary & Dedup", "type": "main", "index": 0}]]
+    },
+    "Build Summary & Dedup": {
+      "main": [[{"node": "Send Telegram Text", "type": "main", "index": 0}]]
+    },
+    "Build Failure Message": {
+      "main": [[{"node": "Send Telegram Text", "type": "main", "index": 0}]]
+    },
+    "Send Telegram Text": {
+      "main": [[{"node": "Should Send File?", "type": "main", "index": 0}]]
+    },
+    "Should Send File?": {
+      "main": [
+        [{"node": "Read job_results.xlsx", "type": "main", "index": 0}],
+        []
+      ]
+    },
+    "Read job_results.xlsx": {
+      "main": [[{"node": "Send Telegram Document", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 5400
+  }
+}

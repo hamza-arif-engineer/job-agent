@@ -1,0 +1,19 @@
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Scraper output (contains scraped contact emails)
+job_results*.csv
+job_results*.xlsx
+
+# Playwright / editor / OS
+.playwright/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+EOF

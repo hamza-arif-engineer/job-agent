@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -Command \"Get-ChildItem 'C:\\\\Users\\\\pc\\\\Documents\\\\hightech\\\\agentjob' | Select-Object Name, Length, LastWriteTime\")"
+    ]
+  }
+}

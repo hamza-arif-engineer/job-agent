@@ -1,0 +1,107 @@
+{
+  "name": "Job Scraping Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule",
+      "name": "Every Weekday 8AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "command": "cmd /c \"C:\\Users\\pc\\Documents\\hightech\\agentjob\\run_agent.bat\""
+      },
+      "id": "node-exec",
+      "name": "Run Scraper",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "C:/Users/pc/Documents/hightech/agentjob/job_results.csv",
+        "options": {}
+      },
+      "id": "node-readfile",
+      "name": "Read File From Disk",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {}
+      },
+      "id": "node-extract",
+      "name": "Extract From File (CSV)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst total = items.length;\nconst withEmail = items.filter(i => i.json.emails && i.json.emails !== 'Not found').length;\nconst sources = {};\nfor (const item of items) {\n  const src = item.json.source || 'Unknown';\n  sources[src] = (sources[src] || 0) + 1;\n}\nconst sourceLines = Object.entries(sources).map(([k,v]) => `  • ${k}: ${v}`).join('\\n');\nreturn [{\n  json: {\n    total,\n    withEmail,\n    message: `✅ Job Scrape Done!\\n\\n📊 Total unique jobs: ${total}\\n📧 With emails: ${withEmail}\\n📭 Without emails: ${total - withEmail}\\n\\n🔍 By source:\\n${sourceLines}\\n\\n📁 Results saved to job_results.csv & job_results.xlsx`\n  }\n}];"
+      },
+      "id": "node-aggregate",
+      "name": "Build Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "8661730837",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-telegram",
+      "name": "Telegram Notification",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [1340, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Weekday 8AM": {
+      "main": [[{"node": "Run Scraper", "type": "main", "index": 0}]]
+    },
+    "Run Scraper": {
+      "main": [[{"node": "Read File From Disk", "type": "main", "index": 0}]]
+    },
+    "Read File From Disk": {
+      "main": [[{"node": "Extract From File (CSV)", "type": "main", "index": 0}]]
+    },
+    "Extract From File (CSV)": {
+      "main": [[{"node": "Build Summary", "type": "main", "index": 0}]]
+    },
+    "Build Summary": {
+      "main": [[{"node": "Telegram Notification", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

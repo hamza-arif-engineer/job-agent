@@ -1,0 +1,25 @@
+Error fetching feature flags Error [PostHogFetchHttpError]: HTTP error while fetching PostHog: 401
+    at new PostHogFetchHttpError (C:\Users\pc\AppData\Roaming\nvm\v20.17.0\node_modules\n8n\node_modules\posthog-core\src\index.ts:31:5)
+    at PostHog.<anonymous> (C:\Users\pc\AppData\Roaming\nvm\v20.17.0\node_modules\n8n\node_modules\posthog-core\src\index.ts:549:17)
+    at step (C:\Users\pc\AppData\Roaming\nvm\v20.17.0\node_modules\n8n\node_modules\node_modules\tslib\tslib.es6.js:102:23)
+    at Object.next (C:\Users\pc\AppData\Roaming\nvm\v20.17.0\node_modules\n8n\node_modules\node_modules\tslib\tslib.es6.js:83:53)
+    at fulfilled (C:\Users\pc\AppData\Roaming\nvm\v20.17.0\node_modules\n8n\node_modules\node_modules\tslib\tslib.es6.js:73:58)
+    at processTicksAndRejections (node:internal/process/task_queues:95:5) {
+  response: Response {
+    [Symbol(state)]: {
+      aborted: false,
+      rangeRequested: false,
+      timingAllowPassed: true,
+      requestIncludesCredentials: true,
+      type: 'default',
+      status: 401,
+      timingInfo: [Object],
+      cacheState: '',
+      statusText: 'Unauthorized',
+      headersList: [HeadersList],
+      urlList: [Array],
+      body: [Object]
+    },
+    [Symbol(headers)]: Headers {}
+  }
+}
